@@ -65,8 +65,8 @@ the gap with about a quarter of the LLM calls and about a quarter of the cost.
 
 *Curve drawn on the 150 test issues for illustration; the starred threshold was chosen on a
 separate validation set. Differences of one or two issues (0.7 points each) are noise.*
-## Calibration check
 
+## Calibration check
 Does "90% sure" really mean right 90% of the time? I checked this for the cleaned-text DistilBERT on all 445 unseen matplotlib issues.
 
 ![Calibration](calibration.png)
@@ -79,6 +79,7 @@ Does "90% sure" really mean right 90% of the time? I checked this for the cleane
 | 0.95 - 1.00 | 214 | 0.935 |
 
 Expected calibration error is 0.039 (0 is perfect). Between 0.70 and 0.95 confidence matches real accuracy well. The top group is slightly overconfident (about 98% confidence, 93.5% accuracy). Groups below 0.6 have only 10 and 20 issues, so they are too small to read much into. This is one model from one training run.
+
 ## Error analysis
 On the original text, the 4 matplotlib issues that both models got wrong were all labelled
 documentation but read as bugs or feature requests, which suggests label noise (not verified
@@ -90,7 +91,7 @@ against how the issues were resolved).
 - Test sets are balanced; real issue streams contain far more bugs.
 - matplotlib labels only confirmed bugs.
 - Gemini cost uses the public paid price; DistilBERT hosting is not free.
-- Confidence can be high and still wrong.
+- Confidence is well calibrated in the middle range but slightly overconfident at the top.
 - The Gemini prompt is basic (no examples).
 
 ## Run
@@ -101,20 +102,59 @@ python baseline_tfidf.py
 python train_cleaned.py      # trains on cleaned text on the CPU, about 45 minutes
 python router_cleaned.py     # router test with saved Gemini answers
 python plot_router.py        # draws the chart above
+python calibration.py        # confidence vs real accuracy
 uvicorn api:app              # needs a trained model folder, see below
 ```
 The trained models (about 250 MB each) and the dataset are not in this repository.
 
 ## API and Docker
-`POST /classify` with `{"title": "...", "body": "..."}` returns the label, confidence,
-scores and a route (`small_model` or `needs_llm`).
 
-A `Dockerfile` packages the API with CPU-only PyTorch (built and tested locally:
-`docker build -t issue-triage-router .` then `docker run -p 8000:8000 issue-triage-router`).
-The API currently serves the model trained on the original text; switching it to the
-cleaned-text model is the next step.
+The cleaned-text DistilBERT model is served with FastAPI. Before classifying, the API removes title tags (like `[Bug]:`) and template headings, the same cleaning used in training.
+
+**Run locally**
+
+```
+uvicorn api:app
+```
+
+Then open http://127.0.0.1:8000/docs, click `POST /classify`, then **Try it out**, and send:
+
+```json
+{
+  "title": "Docstring for set_xlim is missing the description of the emit parameter",
+  "body": "The documentation for set_xlim does not explain what emit does."
+}
+```
+
+Example response:
+
+```json
+{
+  "label": "documentation",
+  "confidence": 0.9907,
+  "scores": {"bug": 0.005, "documentation": 0.9907, "enhancement": 0.0043},
+  "route": "small_model"
+}
+```
+
+`route` is `small_model` when the confidence is at least 0.8 (the threshold chosen on the validation set) and `needs_llm` otherwise. The API only reports the route. It does not call Gemini itself, so the caller sends `needs_llm` issues to the LLM. Change the threshold with the `THRESHOLD` environment variable.
+
+**Run with Docker**
+
+```
+docker build -t issue-triage-router .
+docker run --rm -p 8000:8000 issue-triage-router
+```
+
+The image uses CPU-only PyTorch. The model files (about 250 MB) are not stored in this repository. To rebuild the model, run `python train_cleaned.py` (about 43 minutes on a laptop CPU), which creates the `model_cleaned/` folder. After that, copy the tokenizer into it with:
+
+```
+python -c "from transformers import AutoTokenizer; AutoTokenizer.from_pretrained('distilbert-base-uncased').save_pretrained('model_cleaned')"
+```
+
+**Speed:** about 0.03 seconds per short issue on a laptop CPU.
 
 ## Status
 Done: data, baseline, fine-tuning, LLM comparison, router, shortcut check, cleaned-text results,
-chart, API, Docker.
-Next: serve the cleaned-text model, hosted demo, calibration check, similar-issue finder.
+chart, calibration check, API and Docker serving the cleaned-text model.
+Next: hosted demo, similar-issue finder.
