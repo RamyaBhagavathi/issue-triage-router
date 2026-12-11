@@ -19,7 +19,7 @@ conflicting type labels (about 1.3%) are dropped.
 Evaluation: train on pandas, numpy and scikit-learn; test on a random 20% of those
 and on matplotlib, a repository the model never saw.
 
-## Results (original text)
+## Results on the original text
 | Model | Same repos (355) | Unseen matplotlib (445) |
 |---|---|---|
 | TF-IDF + logistic regression | 0.924 | 0.856 |
@@ -33,8 +33,8 @@ On 150 matplotlib issues (50 per type):
 | DistilBERT | 0.953 | 0.029 s on a laptop CPU | no per-call fee |
 | Router (threshold 0.8, chosen on a separate validation set) | 0.960 | 4% of issues sent to Gemini | about $0.004 |
 
-The router matches either model's accuracy at about 4% of the LLM cost. Its 0.7-point gain
-over DistilBERT alone is one issue out of 150 and is not statistically meaningful.
+On the original text the router matches either model's accuracy at about 4% of the LLM cost.
+Its 0.7-point gain over DistilBERT alone is one issue out of 150 and is not statistically meaningful.
 
 ## Shortcut check
 Many issues have a tag in the title (`[Bug]:`, `ENH:`, `DOC:`) and template headings in the
@@ -42,35 +42,66 @@ body, which give away the type. Tags appear in 91-95% of pandas, numpy and matpl
 and 12% of scikit-learn issues. With the tag and headings removed, TF-IDF accuracy falls
 (held-out repo, original vs cleaned): matplotlib 0.852 to 0.744, numpy 0.873 to 0.801,
 pandas 0.894 to 0.864, scikit-learn 0.879 to 0.809.
-DistilBERT retrained on the cleaned text reached 0.802 on matplotlib (0.851 on same repos),
-about 6 points above cleaned TF-IDF.
 
-**Cleaned-text Gemini and router results: in progress.**
+## Results with tags and headings removed
+DistilBERT retrained on the cleaned text, unseen matplotlib (445 issues): **0.802** on a GPU run and
+**0.856** on a CPU run (same code and data, different hardware and batch order). Same-repo test:
+0.851 and 0.873. So one run is only accurate to a few points. Both runs are above the cleaned
+TF-IDF baseline (0.744).
+
+On 150 matplotlib issues with tags and headings removed (CPU-trained DistilBERT):
+
+| | Accuracy | Sent to Gemini | Cost per 1,000 issues |
+|---|---|---|---|
+| DistilBERT | 0.827 | 0% | no per-call fee |
+| Gemini 3.1 Flash-Lite | 0.873 | 100% | about $0.106 |
+| Router (threshold 0.8, chosen on validation) | 0.860 | 24% | about $0.025 |
+
+Without the shortcuts the LLM is ahead of the small model (16 issues only Gemini got right vs 9
+only DistilBERT got right, which is suggestive, not significant), and the router recovers part of
+the gap with about a quarter of the LLM calls and about a quarter of the cost.
+
+![Router accuracy vs share sent to Gemini](router_curve.png)
+
+*Curve drawn on the 150 test issues for illustration; the starred threshold was chosen on a
+separate validation set. Differences of one or two issues (0.7 points each) are noise.*
 
 ## Error analysis
 On the original text, the 4 matplotlib issues that both models got wrong were all labelled
-documentation but read as bugs or feature requests, which suggests label noise.
+documentation but read as bugs or feature requests, which suggests label noise (not verified
+against how the issues were resolved).
 
 ## Limitations
-- One training run, one seed; test sets are 150 to 445 issues.
+- One training run per setting; test sets are 150 to 445 issues, and scores vary by several
+  points between runs.
 - Test sets are balanced; real issue streams contain far more bugs.
 - matplotlib labels only confirmed bugs.
 - Gemini cost uses the public paid price; DistilBERT hosting is not free.
 - Confidence can be high and still wrong.
+- The Gemini prompt is basic (no examples).
 
 ## Run
 ```
 python collect_issues.py <owner/repo> <max_issues> [label]
 python build_dataset.py
 python baseline_tfidf.py
-uvicorn api:app
+python train_cleaned.py      # trains on cleaned text on the CPU, about 45 minutes
+python router_cleaned.py     # router test with saved Gemini answers
+python plot_router.py        # draws the chart above
+uvicorn api:app              # needs a trained model folder, see below
 ```
-The API needs the trained model folder (about 250 MB), which is not in this repository.
+The trained models (about 250 MB each) and the dataset are not in this repository.
 
-## API
+## API and Docker
 `POST /classify` with `{"title": "...", "body": "..."}` returns the label, confidence,
 scores and a route (`small_model` or `needs_llm`).
 
+A `Dockerfile` packages the API with CPU-only PyTorch (built and tested locally:
+`docker build -t issue-triage-router .` then `docker run -p 8000:8000 issue-triage-router`).
+The API currently serves the model trained on the original text; switching it to the
+cleaned-text model is the next step.
+
 ## Status
-Done: data, baseline, fine-tuning, LLM comparison, router, shortcut check, API, Dockerfile.
-In progress: cleaned-text router results, hosted demo.
+Done: data, baseline, fine-tuning, LLM comparison, router, shortcut check, cleaned-text results,
+chart, API, Docker.
+Next: serve the cleaned-text model, hosted demo, calibration check, similar-issue finder.
