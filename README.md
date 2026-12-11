@@ -65,7 +65,20 @@ the gap with about a quarter of the LLM calls and about a quarter of the cost.
 
 *Curve drawn on the 150 test issues for illustration; the starred threshold was chosen on a
 separate validation set. Differences of one or two issues (0.7 points each) are noise.*
+## Calibration check
 
+Does "90% sure" really mean right 90% of the time? I checked this for the cleaned-text DistilBERT on all 445 unseen matplotlib issues.
+
+![Calibration](calibration.png)
+
+| Model confidence | Issues | Actual accuracy |
+|---|---|---|
+| 0.70 - 0.80 | 47 | 0.745 |
+| 0.80 - 0.90 | 63 | 0.857 |
+| 0.90 - 0.95 | 70 | 0.929 |
+| 0.95 - 1.00 | 214 | 0.935 |
+
+Expected calibration error is 0.039 (0 is perfect). Between 0.70 and 0.95 confidence matches real accuracy well. The top group is slightly overconfident (about 98% confidence, 93.5% accuracy). Groups below 0.6 have only 10 and 20 issues, so they are too small to read much into. This is one model from one training run.
 ## Error analysis
 On the original text, the 4 matplotlib issues that both models got wrong were all labelled
 documentation but read as bugs or feature requests, which suggests label noise (not verified
