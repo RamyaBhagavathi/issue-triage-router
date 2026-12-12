@@ -102,10 +102,22 @@ are small; real repositories have many thousands of issues, so scores there woul
 issue is picked automatically from comments, so some pairs are probably wrong (a spot check of six pairs
 found one that looked wrong). numpy and scikit-learn use different labels and are not included.
 
-## Error analysis
+## Error analysis and label check
 On the original text, the 4 matplotlib issues that both models got wrong were all labelled
-documentation but read as bugs or feature requests, which suggests label noise (not verified
-against how the issues were resolved).
+documentation but read as bugs or feature requests.
+
+To see how much label noise there is, I listed the 19 unseen matplotlib issues where the cleaned-text
+model was at least 90% sure but disagreed with the label, and read each one (title and first lines,
+not how the issue was resolved):
+- 2 labels look wrong (for example an "[ENH]" request for a colorbar size labelled documentation).
+- 8 are borderline, mostly because documentation and enhancement overlap ("add an example to the
+  gallery", "consider adding llms.txt"), so either label could be defended.
+- 9 labels look right and the model was wrong.
+
+The model's clearest weakness: 10 of the 19 are issues labelled documentation that it called
+enhancement. Documentation requests that start with "add ..." read like feature requests to it.
+So label noise exists but is small, and most confident errors are model errors. This is one
+person's reading of 19 issues, not a full audit.
 
 ## Limitations
 - One training run per setting; test sets are 150 to 445 issues, and scores vary by several
