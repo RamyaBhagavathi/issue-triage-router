@@ -32,7 +32,7 @@ On 150 matplotlib issues (50 per type):
 | | Accuracy | Time per issue | Cost per 1,000 issues |
 |---|---|---|---|
 | Gemini 3.1 Flash-Lite (prompted) | 0.947 | 2.85 s | about $0.11 |
-| DistilBERT | 0.953 | 0.029 s on a laptop CPU | no per-call fee |
+| DistilBERT | 0.953 | about 0.12 s on a laptop CPU (see the ONNX section) | no per-call fee |
 | Router (threshold 0.8, chosen on a separate validation set) | 0.960 | 4% of issues sent to Gemini | about $0.004 |
 
 On the original text the router matches either model's accuracy at about 4% of the LLM cost.
@@ -102,6 +102,21 @@ are small; real repositories have many thousands of issues, so scores there woul
 issue is picked automatically from comments, so some pairs are probably wrong (a spot check of six pairs
 found one that looked wrong). numpy and scikit-learn use different labels and are not included.
 
+## ONNX export and int8 quantization
+The cleaned-text DistilBERT was exported to ONNX and quantized to int8 (`export_onnx.py`), then compared with
+the PyTorch model on the 445 unseen matplotlib issues (`bench_onnx.py`). One issue at a time on a laptop CPU;
+time includes tokenizing.
+
+| Model | File size | ms per issue | Accuracy | Same answer as PyTorch |
+|---|---|---|---|---|
+| PyTorch | 268 MB | 121 | 0.856 | - |
+| ONNX fp32 | 268 MB | 140 | 0.856 | 100% |
+| ONNX int8 | 67 MB | 84 | 0.872 | 95.5% |
+
+int8 is 4 times smaller and about 1.4 times faster, and its accuracy is the same within noise (7 issues
+out of 445, in both directions). It does change the answer on 20 of the 445 issues. ONNX fp32 was not faster
+than PyTorch on this laptop; I did not tune thread or graph settings. The API and demo still use the PyTorch model.
+
 ## Error analysis and label check
 On the original text, the 4 matplotlib issues that both models got wrong were all labelled
 documentation but read as bugs or feature requests.
@@ -140,6 +155,8 @@ python calibration.py        # confidence vs real accuracy
 python similar_issues.py     # embeds the issues and shows nearest neighbours
 python collect_duplicates.py # collects maintainer-labelled duplicate pairs (needs GITHUB_TOKEN)
 python evaluate_duplicates.py # measures how often the real original is in the top results
+python export_onnx.py        # exports the model to ONNX and int8
+python bench_onnx.py         # compares PyTorch and ONNX speed and accuracy
 uvicorn api:app              # needs a trained model folder, see below
 ```
 The trained models (about 250 MB each) and the dataset are not in this repository.
@@ -189,10 +206,10 @@ The image uses CPU-only PyTorch. The model files (about 250 MB) are not stored i
 python -c "from transformers import AutoTokenizer; AutoTokenizer.from_pretrained('distilbert-base-uncased').save_pretrained('model_cleaned')"
 ```
 
-**Speed:** about 0.03 seconds per short issue on a laptop CPU.
+**Speed:** about 0.12 seconds per issue on a laptop CPU (average over 445 matplotlib issues, one at a time, including tokenizing). An int8 ONNX version is faster, see the ONNX section.
 
 ## Status
 Done: data, baseline, fine-tuning, LLM comparison, router, shortcut check, cleaned-text results,
 chart, calibration check, API and Docker serving the cleaned-text model, hosted demo,
-similar-issue search with a duplicate-pair test.
+similar-issue search with a duplicate-pair test, ONNX int8 export.
 Next: add the similar-issue search to the demo.

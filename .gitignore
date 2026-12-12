@@ -4,3 +4,4 @@ data/
 __pycache__/
 triage_model/
 model_cleaned/
+onnx_model/
