@@ -82,6 +82,26 @@ Does "90% sure" really mean right 90% of the time? I checked this for the cleane
 
 Expected calibration error is 0.039 (0 is perfect). Between 0.70 and 0.95 confidence matches real accuracy well. The top group is slightly overconfident (about 98% confidence, 93.5% accuracy). Groups below 0.6 have only 10 and 20 issues, so they are too small to read much into. This is one model from one training run.
 
+## Similar-issue search
+Finds earlier issues that look like a new one, to help spot duplicates. Each issue is turned into
+384 numbers with the sentence-transformers model `all-MiniLM-L6-v2` (used as it is, not tuned), and
+issues are compared by cosine similarity. Tags and template headings are removed first.
+
+Test: 82 issues that maintainers closed as duplicates (51 from pandas, 31 from matplotlib), collected
+with the GitHub API from the "Duplicate Report" and "status: duplicate" labels. The original issue is
+found from "duplicate of #N" style comments. For each duplicate, the finder searches the other issues
+of the same repository (927 for pandas, 470 for matplotlib) and we check where the real original ranks.
+
+| | Original in top 1 | Top 5 | Top 10 |
+|---|---|---|---|
+| Sentence embeddings | 0.51 | 0.83 | 0.85 |
+| TF-IDF keyword matching | 0.29 | 0.59 | 0.66 |
+
+Limits: only 82 pairs, so the top-5 score could be off by about 8 points either way. The search pools
+are small; real repositories have many thousands of issues, so scores there would be lower. The original
+issue is picked automatically from comments, so some pairs are probably wrong (a spot check of six pairs
+found one that looked wrong). numpy and scikit-learn use different labels and are not included.
+
 ## Error analysis
 On the original text, the 4 matplotlib issues that both models got wrong were all labelled
 documentation but read as bugs or feature requests, which suggests label noise (not verified
@@ -105,6 +125,9 @@ python train_cleaned.py      # trains on cleaned text on the CPU, about 45 minut
 python router_cleaned.py     # router test with saved Gemini answers
 python plot_router.py        # draws the chart above
 python calibration.py        # confidence vs real accuracy
+python similar_issues.py     # embeds the issues and shows nearest neighbours
+python collect_duplicates.py # collects maintainer-labelled duplicate pairs (needs GITHUB_TOKEN)
+python evaluate_duplicates.py # measures how often the real original is in the top results
 uvicorn api:app              # needs a trained model folder, see below
 ```
 The trained models (about 250 MB each) and the dataset are not in this repository.
@@ -158,5 +181,6 @@ python -c "from transformers import AutoTokenizer; AutoTokenizer.from_pretrained
 
 ## Status
 Done: data, baseline, fine-tuning, LLM comparison, router, shortcut check, cleaned-text results,
-chart, calibration check, API and Docker serving the cleaned-text model.
-Next: hosted demo, similar-issue finder.
+chart, calibration check, API and Docker serving the cleaned-text model, hosted demo,
+similar-issue search with a duplicate-pair test.
+Next: add the similar-issue search to the demo.
