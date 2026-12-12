@@ -3,6 +3,8 @@
 Classifies GitHub issues as **bug**, **enhancement** or **documentation**, and
 measures when a small fine-tuned model is enough and when an LLM is needed.
 
+**Live demo:** https://huggingface.co/spaces/RamyaBhagavathi/issue-triage-router
+
 Compared on accuracy, speed and cost:
 - TF-IDF + logistic regression (baseline)
 - DistilBERT fine-tuned on the issues (small model)
